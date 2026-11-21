@@ -51,7 +51,7 @@ reverse any of them.
 18. [Testing strategy](#18-testing-strategy)
 19. [Cost estimate](#19-cost-estimate)
 20. [Areas of concern and policy conflicts](#20-areas-of-concern-and-policy-conflicts)
-21. [Proposed changes to docs/design.md](#21-proposed-changes-to-docsdesignmd)
+21. [Accepted changes to docs/design.md](#21-accepted-changes-to-docsdesignmd)
 22. [Acceptance criteria by phase](#22-acceptance-criteria-by-phase)
 23. [Appendix A: contrast measurements](#appendix-a-contrast-measurements)
 24. [Appendix B: external facts checked](#appendix-b-external-facts-checked)
@@ -470,7 +470,8 @@ technical skills (NFR-OPS-1). Every capability in this section needs
 
 This section applies `docs/design.md` (the brand and UX source, §2) together
 with WCAG 2.2 AA. Where `design.md` is silent, this section either follows
-its rule to "favor clarity and restraint" or proposes an addition (§21). It
+its rule to "favor clarity and restraint" or uses an addition accepted into
+`design.md` on 2026-11-21 (§21). It
 does not invent one-off styles.
 
 ### 8.1 Global rules (from design.md)
@@ -531,32 +532,33 @@ plus **Admin** for admins only.
 
 ### 8.3 Components
 
-These follow `design.md`. Additions are marked † and are proposed in §21.
+These follow `design.md`, including the additions accepted on 2026-11-21
+(§21).
 
 - **Primary button:** `accent` background, dark (`bg`) text, pill shape.
   Contrast is 6.88:1, which passes.
 - **Secondary button:** `surface-raised` background, `text` color.
-- **Destructive button †:** `danger` background with **`bg` (dark) text**,
+- **Destructive button:** `danger` background with **`bg` (dark) text**,
   never white. White text on `danger` measures 2.79:1 and fails AA (Appendix
   A). It is always used inside a confirmation step.
 - **Status chip:** a colored dot plus a text label. Labels in use:
   - Available (`success`)
   - Booked (`warning`)
-  - Unavailable (`danger`) †
+  - Unavailable (`danger`)
 
-  `design.md`'s "Grounded" is renamed "Unavailable" until maintenance status
-  is in scope (C-5).
+  `design.md` keeps "Grounded" for when maintenance status is in scope
+  (C-5).
 - **Bottom sheet:** `surface-raised`, with a drag handle and the primary
   action pinned. Dragging is optional: it also has a visible close button,
   Esc closes it, and it traps focus and returns focus when closed (UX-A-4).
-- **Form inputs †:** `design.md` has no input style. The input boundary MUST
-  have at least 3:1 contrast against its background (WCAG 1.4.11).
-  `border-subtle` (#243041) measures only 1.17–1.44:1, so **it can't be the
-  border of an input**. Proposal: inputs on a `bg` fill with a `text-muted`
-  1 px border (5.26–6.47:1), and an `accent` border plus focus ring on focus.
+- **Form inputs:** a `bg` fill with a `text-muted` 1 px border (5.26–6.47:1),
+  and a 2 px `accent` border plus focus ring on focus. The input boundary
+  MUST have at least 3:1 contrast against its background (WCAG 1.4.11).
+  `border-subtle` (#243041) measures only 1.17–1.44:1, so `design.md` now
+  marks it as decorative only.
 - **Timeline block:** `surface-raised` fill. Your own booking gets an `accent`
   2 px outline. A maintenance block gets a `danger` diagonal-hatch pattern
-  plus the label "Unavailable" †. Text inside a block is `text` or
+  plus the label "Unavailable". Text inside a block is `text` or
   `text-muted`.
 
 ### 8.4 Accessibility (WCAG 2.2 AA)
@@ -593,8 +595,9 @@ These follow `design.md`. Additions are marked † and are proposed in §21.
 
 - **Sunlight legibility.** `design.md` is dark-mode only. Members on a ramp in
   bright sun may find dark interfaces harder to read. Collect feedback on
-  this specifically during the trial. If needed, propose a light theme in
-  `design.md`. Don't invent one.
+  this specifically during the trial. `design.md` now has a Themes section
+  that says the same: propose light-theme tokens there first. Don't invent
+  one.
 - **Cold-start waits** (NFR-R-3). The first tap after idle may take several
   seconds. Skeleton states must make it clear that the site is working.
 
@@ -1538,14 +1541,14 @@ decide**.
   - Maintenance windows appear only as admin-created unavailability blocks
     (D-6, Phase 6).
   - The "Grounded" chip becomes "Unavailable".
-  - Following `design.md`'s own rule, these changes go to `design.md` as
-    proposals (§21) rather than being invented here.
-- **Related finding:** the weather tokens don't all meet AA contrast as text
-  (Appendix A). `wx-mvfr` is 3.30:1 on `bg` and 2.68:1 on `surface-raised`.
-  `wx-ifr` is 4.40:1 on `surface-raised`. `wx-mvfr` and `accent` differ by
-  only 2.08:1 in luminance, which works against `design.md`'s own rule that
-  "MVFR blue must remain visibly distinct from the accent color". This needs
-  fixing **before** weather is ever brought into scope.
+  - Following `design.md`'s own rule, these changes were proposed for
+    `design.md` and accepted on 2026-11-21 (§21).
+- **Related finding, now resolved:** the weather tokens didn't all meet AA
+  contrast as text. The original `wx-mvfr` (#2F5BD8) measured 2.68:1 on
+  `surface-raised`. `design.md` now says weather colors are used only as
+  dots or chip fills next to their text label, never as text, and must meet
+  3:1. `wx-mvfr` is changed to #4F67DB, which measures 3.20:1 at its lowest.
+  Its indigo hue sets it apart from the sky-blue accent (Appendix A).
 
 ### C-6. "No third-party brand icons" vs. calendar and Google-sign-in conventions
 
@@ -1621,8 +1624,8 @@ decide**.
   more specific statement, and the email and calendar integrations already
   demonstrate outside-service integration. The architecture leaves room for
   it: a future `WeatherProvider` interface, an aviationweather.gov METAR
-  fetch cached in Postgres by the hourly job, and the `wx-*` tokens fixed
-  first (§21 item 7).
+  fetch cached in Postgres by the hourly job, and `wx-*` tokens that already
+  pass contrast (§21 item 7).
 - **Bob decides:** whether weather becomes a later phase, presumably Phase 7,
   through a separate intent as the intent suggests.
 
@@ -1648,37 +1651,39 @@ breaks the cost cap or reduces reliability.
 
 ---
 
-## 21. Proposed changes to docs/design.md
+## 21. Accepted changes to docs/design.md
 
 `design.md` says: "propose an addition to this file rather than inventing a
-one-off style". Bob should accept or reject these before the relevant phase:
+one-off style". This spec proposed the changes below. **Bob accepted all of
+them on 2026-11-21, and they have been applied to `docs/design.md`.**
 
 1. **Form inputs:** `bg` fill, a 1 px `text-muted` border (passes 3:1), and an
-   `accent` 2 px border plus focus ring on focus. State explicitly that
-   **`border-subtle` is decorative only** and never marks the edge of an
-   interactive element.
+   `accent` 2 px border plus focus ring on focus. `border-subtle` is now
+   marked **decorative only**, and never marks the edge of an interactive
+   element.
 2. **Destructive button:** `danger` background with **`bg` text** (6.30:1).
    White text on `danger` fails at 2.79:1.
-3. **Status chip labels:** add **"Unavailable"** (`danger`). Keep "Grounded"
-   for when maintenance status is in scope.
-4. **Home pattern:** until weather is in scope, the Next flight card leaves
-   out flight category. Until Hobbs is in scope, the aircraft list leaves out
-   Hobbs.
+3. **Status chip labels:** **"Unavailable"** (`danger`) added. "Grounded" is
+   kept for when maintenance status is in scope.
+4. **Home and aircraft list patterns:** until weather is in scope, the Next
+   flight card leaves out flight category. Until Hobbs is in scope, the
+   aircraft list leaves out Hobbs.
 5. **Email styling:** emails use a light neutral background (white or
    near-white), `#0B0F14` text, `accent` for links only, and no web fonts.
    The reason: dark backgrounds are unreliable across mail clients and get
    inverted by client dark modes.
 6. **Timeline block styles:** `surface-raised` for bookings, an `accent`
    outline for your own, and a `danger` hatch plus label for unavailability.
-7. **Weather tokens (future):**
-   - darken or lighten `wx-mvfr` until it passes 4.5:1 as text on all
-     surfaces and reads as clearly different from `accent`
-   - check `wx-ifr` on `surface-raised`
-   - or state that weather colors are used only as dots next to their text
-     label, never as text
-8. **Light theme (possible):** decide after trial feedback on sunlight
+7. **Weather tokens:** weather colors are used only as dots or chip fills
+   next to their text label, never as text. Each must meet 3:1 non-text
+   contrast on every surface. `wx-mvfr` changes from #2F5BD8 to **#4F67DB**
+   (3.93, 3.58 and 3.20:1 on `bg`, `surface` and `surface-raised`). `wx-ifr`
+   (4.40:1 at its lowest) and `wx-lifr` (4.34:1) already pass 3:1.
+8. **Light theme:** a Themes section records that the app is dark-only for
+   now. A light theme may be proposed there after trial feedback on sunlight
    legibility (§8.5).
-9. **WCAG version:** change "WCAG AA" to "WCAG 2.2 AA".
+9. **WCAG version:** "WCAG AA" becomes "WCAG 2.2 AA". A 3:1 rule for
+   interactive boundaries and meaningful non-text marks is added.
 
 ---
 
@@ -1748,9 +1753,10 @@ large text and UI component boundaries.
 | `warning` #F5A623 | 9.48 | 8.63 | 7.71 | Pass |
 | `danger` #FF5A5F | 6.30 | 5.73 | 5.12 | Pass |
 | `border-subtle` #243041 | 1.44 | 1.31 | 1.17 | **Fails 3:1.** Decorative only; never an input border. |
-| `wx-mvfr` #2F5BD8 | 3.30 | 3.01 | 2.68 | **Fails as text.** Fails 3:1 on raised (future weather). |
-| `wx-ifr` #FF3B30 | 5.42 | 4.93 | 4.40 | Fails as small text on raised (future weather) |
-| `wx-lifr` #D63AF9 | 5.34 | 4.86 | 4.34 | Fails as small text on raised (future weather) |
+| `wx-mvfr` #2F5BD8 (old) | 3.30 | 3.01 | 2.68 | Failed 3:1 on raised. **Replaced** (§21 item 7). |
+| `wx-mvfr` #4F67DB (new) | 3.93 | 3.58 | 3.20 | Passes 3:1 as a non-text mark. Weather colors are never used as text. |
+| `wx-ifr` #FF3B30 | 5.42 | 4.93 | 4.40 | Passes 3:1 as a non-text mark (never used as text) |
+| `wx-lifr` #D63AF9 | 5.34 | 4.86 | 4.34 | Passes 3:1 as a non-text mark (never used as text) |
 
 Text placed on a colored fill:
 
@@ -1760,7 +1766,7 @@ Text placed on a colored fill:
 | `bg` text on `accent-hover` | 8.93 | Pass |
 | `bg` text on `danger` (destructive button) | 6.30 | Pass |
 | `text` (white) on `danger` | 2.79 | **Fail.** Don't use. |
-| `wx-mvfr` vs `accent` (distinctness) | 2.08 | Weak. Different hue but close luminance (C-5). |
+| `wx-mvfr` #4F67DB vs `accent` (distinctness) | 1.75 | Told apart by hue (indigo vs sky blue) and always by its text label. Weather never sits on accent-colored elements. |
 
 ## Appendix B: external facts checked
 
