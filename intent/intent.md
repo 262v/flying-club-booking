@@ -49,7 +49,7 @@ the current site and adds a few things the club has wanted.
   being listed is part of membership.
 - **Club documents:** Officers can upload meeting minutes and the club
   charter. Any logged-in member can read them.
-- **Officer administration:** Any officer can be an admin. Admins handle
+- **Officer administration:** Admins handle
   day-to-day administration through the site without technical skills or
   touching code.
 
