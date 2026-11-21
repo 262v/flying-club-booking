@@ -105,8 +105,9 @@ accent.
 - **Card:** surface background, 16–24px padding, no border.
 - **Bottom sheet:** surface-raised, drag handle, primary action pinned to
   the bottom.
-- **Icons:** Lucide only, 20px default, stroke style. No third-party brand
-  icons or illustrations.
+- **Icons:** Lucide, 20px default, stroke style. No third-party
+  illustrations. Third-party brand marks are allowed where a provider's
+  guidelines require them, such as Google's sign-in button.
 
 ## Screen patterns
 

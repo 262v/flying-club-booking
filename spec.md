@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Draft v0.2, ready for engineering review |
+| **Status** | Draft v0.3, ready for engineering review |
 | **Date** | 2026-11-21 |
 | **Product owner** | Bob McCarter (has all decision rights; see `intent/intent.md`) |
 | **Inputs** | `intent/intent.md`, `docs/design.md`, `docs/proposed-stack.md` |
@@ -12,6 +12,15 @@
 - The admin role is now a separate flag from the officer role (D-7).
 - Bob's decision on cloud order is recorded: deploy to AWS first, then
   rewrite the provider-specific parts for Google Cloud later (D-13).
+
+**Changes in v0.3 (2026-11-21):**
+- Authentication uses **Amazon Cognito**, with email codes and "Sign in with
+  Google" (D-2). Bob accepts this AWS-specific dependency.
+- C-6 (third-party brand icons) is removed, along with the "no third-party
+  brand icons" rule in this spec.
+- C-8: the club is a legal non-profit, so FullCalendar Premium is an option.
+- The frontend is **Vite + React + TypeScript**, with TanStack Router and
+  TanStack Query (§9.5).
 
 **How to read this spec.** The requirements use MUST, SHOULD and MAY in their
 usual RFC 2119 sense. IDs work like this:
@@ -63,8 +72,11 @@ reverse any of them.
 The club has about 40 members, up to about 50, and two airplanes. It books
 them on bookourplane.com, a free third-party site that has a single outside
 maintainer. This project replaces that site with one Bob controls. The new
-site is a mobile-first web app in containers: a Python (FastAPI) API on AWS
-Lambda, PostgreSQL, and a static frontend. It must cost no more than $5 a
+site is a mobile-first web app built from these parts:
+- a Python (FastAPI) API in a container on AWS Lambda
+- PostgreSQL
+- Amazon Cognito for sign-in
+- a static Vite + React frontend It must cost no more than $5 a
 month and must be able to move to Google Cloud later.
 
 The first trial version (Phase 0) is deliberately small: members log in, see
@@ -75,11 +87,12 @@ full administration follow one feature at a time (§3).
 
 The spec is designed to meet every constraint in the intent. Where
 constraints, policies or goals pull against each other, §20 lists the area
-and how this spec handles it. There are ten such areas. The most important
+and how this spec handles it. There are nine such areas. The most important
 are:
 
-- **C-1, portability:** the proposed stack's AWS-only services work against
-  the requirement that the site can move providers.
+- **C-1, portability:** the stack uses AWS-only services, including Cognito,
+  which Bob has accepted. They work against the requirement that the site can
+  move providers.
 - **C-2, dependencies:** "free hosting" creates new third-party dependencies
   of the same kind the project is trying to escape.
 - **C-3, trial:** running two booking systems side by side during the trial
@@ -131,8 +144,8 @@ where a phase lists a dependency.
 | 5 | Club documents | Officers upload minutes and the charter; members read them | 0 |
 | 6 | Full administration | Manage aircraft and roles, cancel any booking, audit log view, aircraft unavailability blocks, bulk invite | 0 |
 
-**Why Phase 0 includes email sending.** Passwordless sign-in (D-2) sends
-every sign-in code by email. So the email path (§13) must work for the trial,
+**Why Phase 0 includes email sending.** Cognito sends every sign-in code by
+email (D-2), through the club's own SES setup. So the email path (§13) must work for the trial,
 even though *booking* emails arrive in Phase 1. SES sandbox mode is
 acceptable for the trial if each of the 5–10 trial members' addresses is
 verified in SES. Production access is required before cutover.
@@ -230,7 +243,7 @@ in the order they block work.
 | ID | Question (from the intent) | Recommended default | Why |
 |---|---|---|---|
 | **D-1** | Who adds and removes members? | **Admins invite members by email**, and invited members activate on their first login. There is no self-signup. For the trial, Bob runs a seed script to invite volunteers. | Only members can get in. Self-signup with approval adds a queue for admins to work through, and the club has about 50 people. |
-| **D-2** | How do members log in? | **Passwordless email sign-in.** Each email contains a one-time link **and** a 6-digit code. Sessions last 30 days and renew while in use. | Portable: it needs only SMTP and Postgres, with no Cognito lock-in (C-1). There are no passwords to store or reset. Non-technical members find it easy. The code covers phones where the email app opens links in a different browser. Google sign-in was rejected for three reasons: it excludes members without Google accounts, it adds an outside dependency, and Google's button-branding rules conflict with `design.md`'s "no third-party brand icons" (C-6). Passkeys MAY be added later. |
+| **D-2** | How do members log in? | **Amazon Cognito** (Essentials plan) with two sign-in methods: a **one-time code by email** (passwordless) and **"Sign in with Google"**. Passwords are not enabled. Sessions last 30 days and renew while in use. **Decided by Bob on 2026-11-21**, accepting that Cognito is AWS-specific (C-1). | A managed identity service means the club isn't running its own sign-in security code. Members who use Google sign in with one tap. Others get a code by email. Cognito's free tier covers 10,000 monthly active users with no end date (Appendix B). Leaving passwords off keeps the lock-in small: Cognito can't export password hashes, but with no passwords there are none to lose, so a later move needs no password resets (C-1). Passkeys MAY be added later; Cognito Essentials supports them. |
 | **D-3** | Who marks someone as an instructor, officer or admin? | Any admin, through the admin screens. Every change is written to the audit log. | The intent says admins handle day-to-day administration. |
 | **D-4a** | Is the instructor emailed when someone books with them? | **Yes.** They get the same confirmation, change and cancellation emails as the booker. | Without notice, the instructor may not know about the flight. |
 | **D-4b** | Can an instructor be booked on both airplanes at the same time? | **No.** The database enforces this the same way it stops an airplane being double-booked. | Otherwise one person could be booked into two cockpits at once. Strictly this is a second booking rule. The intent states a single rule but lists instructor overlap as an open question, so this needs Bob's confirmation. |
@@ -253,26 +266,36 @@ Each requirement is tagged with the phase that introduces it.
 
 ### 6.1 Authentication and accounts
 
-- **FR-A-1 (P0):** A visitor can request sign-in by entering an email address.
-  The response is identical whether or not the email belongs to an active
-  member. This prevents anyone from finding out which emails are members.
-- **FR-A-2 (P0):** A member whose status is `invited` or `active` receives an
-  email with a one-time sign-in link and a 6-digit code. Both are valid for **10 minutes**, can be used
-  only once, and a new request invalidates the previous one.
-- **FR-A-3 (P0):** Opening the link shows a page with a **"Sign in" button**.
-  Pressing it sends a POST that completes sign-in. The GET request alone MUST
-  NOT complete sign-in, because email security scanners open links
-  automatically and would use up the token.
-- **FR-A-4 (P0):** After 5 wrong attempts at a code, that code stops working.
+- **FR-A-1 (P0):** The sign-in screen offers two ways in: **"Continue with
+  Google"**, and an email field that sends a one-time code. Both go through
+  Amazon Cognito (D-2).
+- **FR-A-2 (P0):** Email code. A visitor enters an email address. If it
+  belongs to an `invited` or `active` member, Cognito emails a one-time code.
+  The response is identical whether or not the email belongs to a member.
+  Cognito's "prevent user existence errors" setting is on, and the site's
+  own response is always 202. Cognito sets the code's length, expiry and
+  wrong-attempt limit (Appendix B).
+- **FR-A-3 (P0):** Google. Pressing "Continue with Google" goes through
+  Cognito to Google and back. Sign-in succeeds only if all of these hold:
+  - Google reports the email address as verified.
+  - The address matches an `invited` or `active` member.
+  - The member has no other Google account already linked.
+
+  On first use, the Google identity is linked to that member (§10). Anyone
+  else is refused with "This Google account isn't a club member. Ask an
+  admin to invite you."
+- **FR-A-4 (P0):** There is no self-signup. Only admins create accounts
+  (FR-ADM-1). That holds for Google too: an unknown Google account never
+  creates a user.
 - **FR-A-5 (P0):** Sessions last 30 days and renew while in use, with an
   absolute maximum of 90 days. A member can sign out of this device or of all
   devices.
-- **FR-A-6 (P0):** Invited members become `active` the first time they sign in.
-  The invitation email (FR-ADM-1) contains a sign-in link valid for 7 days,
-  with the same single-use and POST-to-complete rules as FR-A-3. After it
-  expires, the member uses the normal sign-in page.
+- **FR-A-6 (P0):** Invited members become `active` the first time they sign
+  in, by either method. The invitation email (FR-ADM-1) links to the sign-in
+  page with the email address filled in, and explains both options.
 - **FR-A-7 (P0):** A member can edit their own display name and phone number.
-  Changing an email address is an admin action (D-1).
+  Changing an email address is an admin action (D-1). It updates the member
+  row and the Cognito user together.
 
 ### 6.2 Schedule and booking
 
@@ -345,8 +368,7 @@ Each requirement is tagged with the phase that introduces it.
   booking is created, changed or cancelled. That includes cancellations by
   admins and cancellations caused by removing a member (§13).
 - **FR-N-2 (P1):** Creation and change emails include an `.ics` attachment and
-  text links titled "Add to Google Calendar" and "Add to Outlook". There are
-  no brand logos (C-6).
+  links titled "Add to Google Calendar" and "Add to Outlook".
 - **FR-N-3 (P2):** A reminder email goes out about 24 hours before each
   confirmed booking's start. If the booking was made less than 24 hours
   before the start, no reminder is sent, because the confirmation covers it.
@@ -443,7 +465,7 @@ technical skills (NFR-OPS-1). Every capability in this section needs
 |---|---|
 | NFR-P-1 | The application is **one container image** that serves HTTP. The same image runs background jobs by using a different command (§9.3). It runs unchanged on Lambda, Cloud Run, or `docker run`. |
 | NFR-P-2 | All provider-specific code sits behind small interfaces inside the app: `EmailSender` (SMTP), `BlobStore` (S3 API), `Scheduler` (external trigger only) and `Config` (environment variables). See C-1. |
-| NFR-P-3 | **No provider-specific identity service.** Authentication is in-app (D-2), so moving providers never forces members to reset credentials. |
+| NFR-P-3 | **Identity is Amazon Cognito**, an AWS-specific service Bob has accepted (D-2). The app talks to it only through an `IdentityProvider` interface, which covers: create, disable, update and sign out a user; start and verify an email code; build the federated sign-in URL; and exchange the callback code. Roles and member data stay in Postgres, not in Cognito, so Cognito holds only identities and a later move swaps one class (C-1). Passwords stay disabled, so no password hashes are trapped in Cognito. |
 | NFR-P-4 | Configuration comes only from environment variables. On AWS, the deployment fills them from SSM Parameter Store. The app MUST NOT call SSM directly. |
 | NFR-P-5 | Infrastructure as code (Terraform) keeps provider modules separate, so a `gcp/` module could replace `aws/` without touching the app. |
 | NFR-P-6 | **Groundwork for the Google Cloud rewrite (D-13).** These are built into the AWS version now so the rewrite stays small: (a) the session cookie name is configurable, `__Host-session` on AWS (C-1); (b) jobs are plain commands, `python -m app.jobs <name>`, already in §9.3; (c) the `BlobStore` interface carries no S3-specific types, such as presigned-POST fields, outside the S3 implementation; (d) the app must also run on plain uvicorn on `$PORT`, without the Lambda Web Adapter, and CI checks this with `docker run`; (e) logs are JSON on stdout with a `severity` field, which both CloudWatch and Cloud Logging parse. |
@@ -503,8 +525,9 @@ does not invent one-off styles.
 - **UX-G-8:** Design for the phone first. Base layout is 360 px wide, with
   breakpoints at 768 px and 1200 px. On mobile, actions open in bottom
   sheets. On desktop they open in centered dialogs.
-- **UX-G-9:** Icons are Lucide only, 20 px, in stroke style. Use no
-  third-party brand icons or illustrations.
+- **UX-G-9:** Icons are Lucide, 20 px, in stroke style. The exceptions are
+  provider marks that a provider's own guidelines require, such as Google's
+  "G" on the sign-in button (C-9, §21 item 10).
 - **UX-G-10:** The interface MUST NOT copy or imitate any other product's look,
   including bookourplane.com and calendar products. The frontend uses
   shadcn/ui components, which MUST be fully re-themed with the `design.md`
@@ -518,7 +541,7 @@ plus **Admin** for admins only.
 
 | Screen | Focal point | Contents | Phase |
 |---|---|---|---|
-| **Sign in** | Email field and the "Send sign-in link" primary button | Club name as text, with no logo until the club supplies one. Next, a "Check your email" state with a 6-digit code entry (`inputmode="numeric"`, `autocomplete="one-time-code"`). | P0 |
+| **Sign in** | Email field and the "Email me a code" primary button | The club name as text, with no logo until the club supplies one. **"Continue with Google"** button, built to Google's sign-in branding guidelines. Then a "Check your email" step with a code entry (`inputmode="numeric"`, `autocomplete="one-time-code"`). After 60 seconds it adds the hint "Check your spam folder". A short note says which email address the invite went to. | P0 |
 | **Home** | **"Next flight" card**: aircraft tail number, date, start–end time, and instructor if there is one. Start time uses the Display size. | Below the card: today's aircraft list with status chips (Available, Booked now). A secondary "Book" action. Empty state: "No upcoming flights" with the primary "Book an aircraft" button. **Flight category is not shown until weather is in scope** (C-5). | P0 |
 | **Schedule (day)** | The timeline strips, one per aircraft | Date stepper; strip with an hour axis; booked blocks in `surface-raised` with booker initials and name; your own bookings use an accent outline; tapping an open area opens the booking sheet with that time prefilled; a list-view toggle. | P0 |
 | **Schedule (list)** | The list of upcoming bookings | Grouped by day, filtered by aircraft. This is the accessible alternative to the timeline. | P0 |
@@ -639,13 +662,13 @@ This keeps `docs/proposed-stack.md` except for the changes marked **Δ**.
 
 | Layer | Choice | Notes |
 |---|---|---|
-| Frontend | Next.js (static export) + TypeScript + Tailwind + shadcn/ui (re-themed) | **Δ No FullCalendar Premium.** The timeline is custom (C-8). Use `date-fns-tz` or Temporal for zone handling. TypeScript in the frontend is consistent with the intent: "Python preferred" applies to the backend. |
-| Hosting (static) | S3 + CloudFront | It's only static files, so it's easy to move. |
+| Frontend | **Δ Vite + React + TypeScript** single-page app, with **TanStack Router** and **TanStack Query**, Tailwind and shadcn/ui (re-themed) | Replaces Next.js (§9.5). The timeline is **FullCalendar Premium's resource timeline**, under its non-profit license, or a custom strip (C-8). Use `date-fns-tz` or Temporal for time zones. TypeScript in the frontend is consistent with the intent: "Python preferred" applies to the backend. |
+| Hosting (static) | S3 + CloudFront, with a CloudFront Function that rewrites app routes to `/index.html` | It's only static files, so it's easy to move. A custom error response isn't used for SPA routing, because it would also rewrite the API's own 403 and 404 responses (§9.5). |
 | API | FastAPI on Python 3.13, SQLAlchemy 2.x, Alembic, Pydantic v2 | OpenAPI is generated and published in CI. |
 | Runtime | Lambda container image + AWS Lambda Web Adapter | The same image runs under `docker run` or Cloud Run. |
 | API ingress | **Δ** CloudFront `/api/*` → Lambda Function URL. The Function URL is protected by a secret origin header that the app checks. | Keeps everything on one origin: no CORS, and first-party cookies. Alternative: Function URL with IAM auth plus CloudFront OAC. But OAC requires the *browser* to send a SHA-256 hash of every POST/PUT body, which adds client complexity. API Gateway HTTP API is also acceptable, at under $0.05 a month. |
 | Database | PostgreSQL 17 on Neon Free, using the pooled connection string and SQLAlchemy `NullPool` | `btree_gist` extension for the exclusion constraints. See C-2 for limits and the plan if we outgrow it. |
-| Auth | **Δ In-app passwordless email** (D-2), with server-side sessions in Postgres | **Replaces Cognito** (C-1). |
+| Auth | **Amazon Cognito** user pool (Essentials plan): email one-time code and Google federation; self-signup off; no passwords (D-2). The API completes sign-in on the server and then issues its own session cookie (§14). | AWS-specific, accepted by Bob (C-1). The API uses a confidential app client with a secret. Tokens never reach the browser. |
 | Email | **Δ** Amazon SES through its **SMTP interface** | SMTP means we can switch providers by changing configuration only. |
 | Blob storage | S3 (documents, backups) through the S3 API | GCS has an S3-compatible XML API, and MinIO works for local development. |
 | Scheduler | EventBridge Scheduler → jobs Lambda | The trigger is the only AWS-specific part. On GCP it becomes Cloud Scheduler → Cloud Run Job. |
@@ -657,6 +680,8 @@ This keeps `docs/proposed-stack.md` except for the changes marked **Δ**.
 ### 9.3 Process model
 
 - **`api`**: FastAPI app serving `/api/v1/*`, `/api/healthz` and `/api/readyz`.
+- **`cognito-presignup`**: a small Lambda for the Cognito pre sign-up
+  trigger (SEC-AU-3), built from the same image with its own handler.
 - **`jobs`**: `python -m app.jobs <name>`, where `<name>` is `hourly`
   (reminders then outbox), `reminders`, `outbox`, `cleanup` or `backup`. It runs as a **separate Lambda function**
   built from the same image with a different command. It has **no HTTP
@@ -664,7 +689,9 @@ This keeps `docs/proposed-stack.md` except for the changes marked **Δ**.
   small handler maps the scheduler event's `{"job": "<name>"}` to the same
   entry point.
 - **Local development**: `docker compose up` starts the API, Postgres 17,
-  MinIO, Mailpit (to catch email) and the frontend dev server. `make job
+  MinIO, Mailpit (to catch email) and the Vite dev server. The dev server
+  proxies `/api` to the API. Locally the API uses a fake `IdentityProvider`
+  that emails codes to Mailpit, so no Cognito user pool is needed. `make job
   name=reminders` runs a job.
 
 ### 9.4 Request flow: create a booking
@@ -681,6 +708,66 @@ This keeps `docs/proposed-stack.md` except for the changes marked **Δ**.
    away, with a 3-second timeout per message. Any send that fails stays
    queued for the hourly job's outbox step.
 5. The API returns **201** with the booking.
+
+### 9.5 Frontend architecture
+
+- **Build.** Vite with React and TypeScript in strict mode. The build is a
+  static single-page app: hashed JS and CSS assets plus one `index.html`.
+- **Routing: TanStack Router** with file-based routes:
+  - `/sign-in`
+  - `/` (Home)
+  - `/schedule`
+  - `/bookings/$id`
+  - `/my-bookings`
+  - `/directory`
+  - `/documents`
+  - `/admin/*`
+  - `/profile`
+
+  Search params are typed and validated, for example
+  `/schedule?date=2026-11-22&view=day&aircraft=…`, so a schedule view can be
+  shared and bookmarked. Routes are lazy-loaded so each phase's screens are
+  their own chunk.
+- **Auth guard.** A root `beforeLoad` reads the `me` query. With no session,
+  it redirects to `/sign-in?redirect=…`. `/admin/*` also requires `is_admin`
+  and redirects otherwise. This guard is for UX only; the server enforces
+  every permission (SEC-AC-1).
+- **Server state: TanStack Query.**
+  - Route loaders call `queryClient.ensureQueryData`, so data starts loading
+    as the route resolves. Components read it with `useSuspenseQuery`.
+  - Query keys follow the API: `['me']`, `['aircraft']`,
+    `['bookings', {from, to, aircraftId}]`, `['bookings', 'mine']`,
+    `['members', q]`, `['documents', category]`.
+  - The schedule refetches when the window regains focus, and every 60 s
+    while visible, so members see other people's new bookings without
+    reloading.
+  - Mutations invalidate the affected keys. Creating a booking is **not
+    optimistic**, because the server may answer 409. On 409 the sheet stays
+    open, shows the conflicting booking from the problem response, and
+    refetches the schedule.
+  - On a 401 from any query or mutation, the app clears the query cache and
+    goes to `/sign-in`.
+- **API client.** Generated from the committed OpenAPI spec with
+  `openapi-typescript` and called with `openapi-fetch`. CI fails if the
+  generated types are out of date (§17.3). Every state-changing request
+  sends the `X-CSRF: 1` header (SEC-W-3).
+- **Sign-in flows (D-2).**
+  - Email code: `POST /api/v1/auth/sign-in`, then `POST /api/v1/auth/verify`.
+  - Google: a full-page navigation to `/api/v1/auth/google`. The API
+    redirects to Cognito and Google, and comes back to
+    `/api/v1/auth/callback`, which sets the session and redirects into the
+    app.
+- **UI.** Tailwind and shadcn/ui, re-themed with the `design.md` tokens
+  (UX-G-10), with Lucide icons. Bottom sheets and dialogs use Radix
+  primitives, which give focus trapping and Esc to close (UX-A-4).
+- **Timeline.** FullCalendar Premium `resourceTimeline` view, re-themed with
+  CSS variables to the `design.md` tokens, or the custom strip (C-8). Either
+  way the list view is the accessible alternative (UX-A-5).
+- **Static hosting details.**
+  - `index.html` is served with `Cache-Control: no-cache`. Hashed assets get
+    `max-age=31536000, immutable`.
+  - A CloudFront Function rewrites any path that isn't under `/api/` and has
+    no file extension to `/index.html`.
 
 ---
 
@@ -714,21 +801,38 @@ CREATE TABLE member (
   is_officer    boolean NOT NULL DEFAULT false,   -- documents (D-7)
   is_admin      boolean NOT NULL DEFAULT false,   -- site administration (D-7)
   status        text NOT NULL CHECK (status IN ('invited','active','removed')),
+  cognito_username text UNIQUE,                    -- the native Cognito user created at invite
   created_at    timestamptz NOT NULL DEFAULT now(),
   activated_at  timestamptz,
   removed_at    timestamptz,
   anonymized_at timestamptz
 );
 
-CREATE TABLE login_challenge (
-  id           uuid PRIMARY KEY,
+-- Every Cognito identity that may sign in as a member: the native (email-code)
+-- user and, once linked, a Google identity. Keyed by the token's `sub`.
+CREATE TABLE member_identity (
+  cognito_sub  text PRIMARY KEY,
   member_id    uuid NOT NULL REFERENCES member(id),
-  token_hash   bytea NOT NULL,             -- SHA-256 of 32-byte random token
-  code_hash    bytea NOT NULL,             -- HMAC-SHA-256(server_key, code)
-  attempts     smallint NOT NULL DEFAULT 0,
-  expires_at   timestamptz NOT NULL,
-  consumed_at  timestamptz,
-  created_at   timestamptz NOT NULL DEFAULT now()
+  provider     text NOT NULL CHECK (provider IN ('cognito','google')),
+  linked_at    timestamptz NOT NULL DEFAULT now(),
+  last_used_at timestamptz
+);
+CREATE UNIQUE INDEX member_identity_one_google
+  ON member_identity (member_id) WHERE provider = 'google';  -- one Google account per member
+
+-- Short-lived state between the steps of a sign-in. Holds Cognito's opaque
+-- challenge session (email code) or the OAuth state, PKCE verifier and nonce (Google).
+CREATE TABLE auth_flow (
+  id            uuid PRIMARY KEY,           -- referenced by a short-lived HttpOnly cookie
+  kind          text NOT NULL CHECK (kind IN ('email_otp','google')),
+  email_hash    bytea,                      -- SHA-256 of normalised email (email_otp only)
+  cognito_session text,                     -- Cognito challenge session (email_otp)
+  oauth_state   text,                       -- (google)
+  pkce_verifier text,                       -- (google)
+  nonce         text,                       -- (google)
+  redirect_to   text,                       -- in-app path only, validated
+  expires_at    timestamptz NOT NULL,       -- 5 minutes
+  created_at    timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE TABLE session (
@@ -869,8 +973,10 @@ checks.
 
 | Method & path | Who | Purpose | Phase |
 |---|---|---|---|
-| `POST /auth/sign-in` `{email}` | public | Starts sign-in. **Always returns 202.** Rate-limited. | P0 |
-| `POST /auth/verify` `{token}` or `{email, code}` | public | Completes sign-in, sets the session cookie, returns `/me` | P0 |
+| `POST /auth/sign-in` `{email}` | public | Starts an email-code sign-in with Cognito (`USER_AUTH`, `EMAIL_OTP`). Stores the challenge in `auth_flow`. **Always returns 202.** Rate-limited. | P0 |
+| `POST /auth/verify` `{code}` | public (needs `auth_flow` cookie) | Answers Cognito's challenge, maps the user to a member, sets the session cookie, returns `/me` | P0 |
+| `GET /auth/google?redirect=` | public | **302** to Cognito's `/oauth2/authorize` with `identity_provider=Google`, state, PKCE and nonce | P0 |
+| `GET /auth/callback?code=&state=` | public (needs `auth_flow` cookie) | Exchanges the code at Cognito's token endpoint, validates the ID token, links or looks up the member, sets the session cookie, **302** into the app | P0 |
 | `POST /auth/sign-out` `{all_devices?}` | member | Revokes this session or all sessions | P0 |
 | `GET /me` · `PATCH /me` `{full_name, phone}` | member | Profile | P0 |
 | `GET /club` | member | Club name, time zone, home airport | P0 |
@@ -913,7 +1019,7 @@ summary line with counts and sends an error to Sentry if it fails.
 | Job | Schedule (EventBridge Scheduler, UTC) | What it does |
 |---|---|---|
 | `hourly` = `reminders` then `outbox` | **Hourly**, at minute 5. One invocation, so Neon wakes once. | **Reminders:** selects confirmed `flight` bookings where `reminder_state = 'pending'` and `lower(period) - interval '24 hours' <= now()` and `lower(period) > now()`. If `times_set_at > lower(period) - 24h`, meaning the current times were set less than 24 hours before the start, it marks the booking `not_needed`. Otherwise, **in one transaction**, it claims the booking with `UPDATE … SET reminder_state='sent' WHERE id=… AND reminder_state='pending' RETURNING` and inserts the reminder row into `email_outbox`. It then tries to send. Reminders arrive **23 to 24 hours** before the start. **Outbox:** retries `queued` and `failed` emails with backoff. Allows 6 attempts in total. After that the email is marked `dead`, and an error goes to Sentry, which emails Bob. |
-| `cleanup` | Daily, 09:00 UTC | Deletes expired login challenges and sessions. Purges documents that have been soft-deleted for more than 30 days. Anonymizes members who were removed more than 90 days ago (D-11). Prunes `email_outbox` rows older than 180 days. |
+| `cleanup` | Daily, 09:00 UTC | Deletes expired `auth_flow` rows and sessions. Purges documents that have been soft-deleted for more than 30 days. Anonymizes members who were removed more than 90 days ago (D-11). Prunes `email_outbox` rows older than 180 days. |
 | `backup` | Daily, 08:00 UTC | Runs `pg_dump --format=custom` and uploads the result to the backups bucket. The bucket is versioned and encrypted, with a lifecycle rule: 35 daily copies, then 12 monthly copies. A failure sends an error to Sentry. |
 
 **Why hourly and not every 15 minutes.** Neon suspends its compute after 5
@@ -997,7 +1103,7 @@ are grouped by ASVS chapter name.
 | Directory personal data (email, phone for about 50 people) | Account takeover; scraping by a member; leaks through logs | Short-lived single-use sign-in, rate limits, session revocation; no bulk export and capped search; logs don't contain personal data (SEC-L-2) |
 | Booking integrity | Concurrent double-booking; editing other members' bookings (IDOR) | DB exclusion constraint; ownership checked server-side on every write |
 | Admin and officer powers | A member granting themselves a role; admin account takeover | Server-side role checks; audit log; recent sign-in required for role changes |
-| Sign-in email | Token theft; email scanners using up tokens; guessing codes | Hashed tokens with a 10-minute single-use TTL; POST to complete sign-in; 5 attempts per code; per-email and per-IP throttling |
+| Sign-in | Guessing email codes; spamming members with codes; a non-member signing in with Google; OAuth code interception or CSRF on the callback | Cognito's code expiry and attempt limits; site throttling per email and IP before Cognito is called; no self-signup and a member-only check for Google; PKCE, `state` and `nonce`, exact callback URLs |
 | Uploaded documents | Malicious file served to members | PDF only; magic-byte check; served as an attachment from S3 with `nosniff`; only officers can upload |
 | Infrastructure | Leaked cloud credentials; supply-chain compromise | GitHub OIDC (no stored keys); least-privilege IAM; Dependabot, pip-audit, npm audit, Trivy; pinned actions |
 | Availability | Bot floods driving up cost | CloudFront in front; app-level rate limits; Lambda reserved concurrency cap; budget alerts |
@@ -1006,26 +1112,62 @@ are grouped by ASVS chapter name.
 
 **Authentication**
 
-- **SEC-AU-1:** Sign-in tokens have 256 bits of randomness. Only their
-  SHA-256 hash is stored. Codes are 6 digits, stored as an HMAC with a
-  server secret, and compared in constant time.
-- **SEC-AU-2:** Throttling, stored in a Postgres table: at most 5 sign-in
-  requests per email per hour, 20 per IP per hour, and 5 attempts per code.
-  The client IP is taken from the `CloudFront-Viewer-Address` header, which
-  is forwarded by an origin request policy. That header can be trusted only
-  because SEC-API-1 rejects requests that didn't come through CloudFront.
-  Never use the socket peer address, which is a CloudFront edge server, or a
-  client-supplied `X-Forwarded-For`.
-  Responses are uniform, so they can't be used to find out which emails are
-  members.
-- **SEC-AU-3:** Sign-in emails state the time and approximate device and
-  say "If you didn't request this, ignore this email."
-- **SEC-AU-4:** These actions require that the admin signed in within the
-  last 12 hours, or else they must enter a fresh code:
+- **SEC-AU-1 (Cognito user pool):**
+  - Essentials plan; choice-based sign-in (`USER_AUTH`) with **`EMAIL_OTP`
+    only**. Passwords are not an allowed first factor.
+  - **Self-signup disabled** (`AllowAdminCreateUserOnly`).
+  - **Prevent user existence errors** enabled.
+  - Email sent through the club's **own SES setup** (`DEVELOPER`), not
+    Cognito's default sender. The default has a low daily limit.
+  - Google is the only external identity provider, with scopes
+    `openid email profile`.
+  - Deletion protection on.
+- **SEC-AU-2 (app client):**
+  - Confidential client with a secret held in SSM.
+  - Auth flows `ALLOW_USER_AUTH` and `ALLOW_REFRESH_TOKEN_AUTH` only.
+  - OAuth authorization-code grant **with PKCE**.
+  - Exact callback and sign-out URLs on the club domain.
+  - The API validates the ID token's signature against Cognito's JWKS, and
+    checks `iss`, `aud`, `token_use`, `exp` and the `nonce`. After the
+    member's session is created, the API **discards** the Cognito tokens.
+    They are never sent to the browser or stored.
+- **SEC-AU-3 (members only):**
+  - A **pre sign-up Lambda trigger** runs when a Google user first signs in.
+    It rejects the sign-up unless Google marks the email verified **and** a
+    native Cognito user with that email exists, meaning the person was
+    invited.
+  - The API then links the Google `sub` to the member in `member_identity`.
+  - Only one Google identity per member is allowed.
+- **SEC-AU-4 (throttling):** `POST /auth/sign-in` is throttled before
+  Cognito is called: at most 5 per email per hour and 20 per IP per hour,
+  stored in Postgres. This stops the site being used to flood a member's
+  inbox with codes.
+  - The client IP is taken from the `CloudFront-Viewer-Address` header,
+    which an origin request policy forwards. That header can be trusted only
+    because SEC-API-1 rejects requests that didn't come through CloudFront.
+  - Never use the socket peer address, which is a CloudFront edge server,
+    or a client-supplied `X-Forwarded-For`.
+  - Responses are uniform, so they can't be used to find out which emails
+    are members.
+- **SEC-AU-5:** Sign-in emails (Cognito's template, sent through SES) state
+  what the code is for and say "If you didn't request this, ignore this
+  email." They follow the email styling in `design.md`.
+- **SEC-AU-6:** These actions require that the admin signed in within the
+  last 12 hours, or else they must sign in again:
   - changing any role flag (instructor, officer or admin)
   - bulk invite
   - deactivating a member
   - changing a member's email address
+- **SEC-AU-7 (account lifecycle):** The API keeps Cognito in step with the
+  member's status:
+  - **Invite:** `AdminCreateUser`, with `email_verified=true` and Cognito's
+    own invitation message suppressed. The site sends its own invitation.
+  - **Deactivate:** `AdminDisableUser` plus `AdminUserGlobalSignOut`, and the
+    member's app sessions are revoked.
+  - **Reactivate:** `AdminEnableUser`.
+  - **Email change:** `AdminUpdateUserAttributes`.
+  - **Anonymize (D-11):** `AdminDeleteUser`, and the `member_identity` rows
+    are deleted.
 
 **Session management**
 
@@ -1037,8 +1179,9 @@ are grouped by ASVS chapter name.
 - **SEC-SE-2:** Sessions renew while in use for 30 days, with a 90-day
   absolute maximum. Deactivating a member or changing their email revokes all
   of their sessions **immediately**.
-- **SEC-SE-3:** A new session ID is issued on every sign-in. Sign-out revokes
-  the session on the server.
+- **SEC-SE-3:** A new session ID is issued on every sign-in, whichever
+  method was used. Sign-out revokes the session on the server, and "sign out
+  of all devices" also calls `AdminUserGlobalSignOut`.
 
 **Authorization**
 
@@ -1058,16 +1201,21 @@ are grouped by ASVS chapter name.
   style-src 'self'; img-src 'self' data:; connect-src 'self'
   https://*.ingest.sentry.io; frame-ancestors 'none'; base-uri 'none';
   form-action 'self'`. The S3 bucket host is added to `connect-src`, and
-  the upload is done with `fetch`. **Caveat:** a Next.js static export puts
-  inline bootstrap scripts in the page, and `script-src 'self'` blocks them.
-  The build MUST generate SHA-256 hashes of those scripts and add them to
-  the CSP. If that isn't workable, the frontend framework choice must be
-  revisited. `'unsafe-inline'` for scripts is not acceptable. Prerendered pages and
-  some UI libraries also use `style="…"` attributes, which `style-src
-  'self'` blocks. The options are:
+  the upload is done with `fetch`.
+
+  The Google sign-in is a full-page redirect through the API and Cognito,
+  so no Google or Cognito host is needed in the CSP.
+
+  A Vite build loads its scripts from external hashed files, with no inline
+  bootstrap script, so `script-src 'self'` works as is. `'unsafe-inline'`
+  for scripts is not acceptable.
+
+  React sets styles through the DOM, which CSP allows. But FullCalendar v6
+  injects `<style>` elements at runtime, and `style-src 'self'` blocks
+  those. If FullCalendar is used (C-8), verify this early. The options are:
+  - load FullCalendar's CSS as a static file, if the version allows it; or
   - allow `'unsafe-inline'` **for styles only**, accepting the low risk of
-    CSS injection, because scripts stay locked down; or
-  - add a CI test that fails if the built HTML contains inline styles.
+    CSS injection, because scripts stay locked down.
 
   Pick one during Phase 0 and record the choice.
 - **SEC-W-2:**
@@ -1108,16 +1256,17 @@ are grouped by ASVS chapter name.
   `TLSv1.2_2021` policy, Neon with `sslmode=verify-full`, and SMTP with
   STARTTLS required.
 - **SEC-C-2:** Data at rest: Neon encrypts at rest, and the S3 buckets use
-  SSE-S3. Backups are encrypted at rest and also with `age`, using a public
-  key whose private half Bob keeps offline. Backups therefore stay
-  confidential even if the bucket's access settings are wrong.
+  SSE-S3. The backups bucket blocks all public access. Only the jobs role can
+  write to it, and only the restore-drill role can read it (§16.3).
 
 **Configuration and secrets**
 
 - **SEC-S-1:** Secrets are kept as SSM SecureString parameters:
   - DB URL
   - SMTP credentials
-  - HMAC key
+  - Cognito app client secret
+  - Google OAuth client secret (Terraform passes it to the Cognito identity
+    provider)
   - origin-verify secret
   - Sentry DSN
 
@@ -1138,8 +1287,15 @@ are grouped by ASVS chapter name.
   document action, and booking action (§10). They are append-only for the app's database role.
 - **SEC-L-2:** **No personal data in application logs or Sentry.** Log
   member UUIDs, never email or phone. Set Sentry `send_default_pii=False` and
-  add a `before_send` scrubber for emails and phone numbers. Never log
-  sign-in tokens, codes, cookies or the `Authorization` header.
+  add a `before_send` scrubber for emails and phone numbers. Never log any
+  of these:
+  - sign-in codes
+  - Cognito tokens or challenge sessions
+  - OAuth `code`, `state` or PKCE values
+  - cookies
+  - the `Authorization` header
+
+  The `/auth/callback` query string is redacted in access logs.
 - **SEC-L-3:** Users see generic error messages with the request ID. Stack
   traces appear only in Sentry.
 
@@ -1170,7 +1326,8 @@ are grouped by ASVS chapter name.
 | Name, email, phone | Sign-in, notifications, directory | All active members (intent's rule) | While a member, then anonymized 90 days after removal (D-11) |
 | Bookings | Scheduling | All active members | Kept indefinitely as club records. Bob or the admins MAY set a limit later. |
 | Sessions | Keeping members signed in | The system only | Until expiry or revocation, then deleted |
-| Sign-in challenges | Authentication | The system only | Deleted within 24 hours |
+| Sign-in flow state (`auth_flow`) | Authentication | The system only | Expires after 5 minutes; deleted daily |
+| Cognito user (email, `sub`, Google link) | Identity | The system and Bob (AWS console) | Deleted when the member is anonymized (SEC-AU-7) |
 | Audit events | Accountability | Admins | Indefinite. They contain IDs and changed fields, not contact details. |
 | Email outbox | Delivery and retries | Bob, through the database | 180 days |
 | Logs | Debugging | Bob | 14 days in CloudWatch; Sentry's own retention. No personal data. |
@@ -1305,7 +1462,8 @@ provider. Its connection string goes into SSM.
 
 - **On every PR:**
   1. Lint and type-check: ruff, mypy, eslint, tsc.
-  2. Run unit and integration tests (pytest with Postgres, Vitest).
+  2. Run unit and integration tests (pytest with Postgres, Vitest). Check
+     that the generated TypeScript API client matches the OpenAPI spec.
   3. Build the image and scan it with Trivy.
   4. Run gitleaks.
   5. Check that the OpenAPI spec hasn't drifted.
@@ -1318,11 +1476,11 @@ provider. Its connection string goes into SSM.
   3. Run `terraform apply`.
   4. Run Alembic migrations as `app_migrator`.
   5. Update the Lambda versions and aliases.
-  6. Upload the frontend to S3 and invalidate the CloudFront cache.
-  7. Smoke-test `/healthz`, `/readyz` and a Playwright sign-in against
-     production, using a dedicated test member and test aircraft hidden from
-     real members. The test member's sign-in code goes to an inbox that the
-     test can read.
+  6. Run `vite build`, upload the hashed assets first, then `index.html`, and
+     invalidate `/index.html` in CloudFront.
+  7. Smoke-test `/healthz`, `/readyz`, that the home page loads, and that an
+     anonymous `POST /auth/sign-in` returns 202. The full sign-in flow is
+     tested on staging, against a staging Cognito user pool.
   8. If any step fails, roll the alias back automatically.
 - **Scheduled workflows:**
   - weekly dependency and base-image rebuild, with tests (the deploy still
@@ -1344,8 +1502,9 @@ pass and blocks force-pushes to `main`. That limitation is accepted (C-3b).
 | DB / integration | pytest + real Postgres 17 (no SQLite) | **Exclusion constraints:** overlap, back-to-back allowed, cancelled bookings ignored, instructor overlap. **Concurrency test:** N parallel inserts for the same slot leave exactly one success, and the rest get 409. Migrations up and down on an empty DB and on a populated one. |
 | API | pytest + httpx | **Authorization matrix:** every endpoint × every role combination (member, instructor, officer, admin, officer+admin, removed, invited, anonymous). Lock-out rule. CSRF and Origin rejection. Missing origin-verify header rejected. Problem+json error shapes. |
 | Jobs | pytest | Reminders are idempotent across double runs; outbox retry and dead-lettering; anonymization; the backup command runs (in CI, against the service container) |
-| Frontend | Vitest + Testing Library | Booking sheet conflict display; time formatting; form error states |
-| End-to-end | Playwright (mobile viewport plus desktop) | Sign-in with a code read from Mailpit; book; conflict; cancel; admin invites, bulk-invites and deactivates; officer uploads and a member downloads; directory |
+| Frontend | Vitest + Testing Library + MSW | Booking sheet conflict display, including 409 handling and cache invalidation; route guards and redirects (TanStack Router); typed search-param validation; time formatting; form error states |
+| Auth | pytest with a fake `IdentityProvider`, plus an integration suite against a staging Cognito user pool | Email-code flow; Google callback with bad `state`, `nonce` or audience is rejected; an unknown Google email is refused; one Google account per member; deactivate disables the Cognito user and revokes sessions; the pre sign-up trigger logic |
+| End-to-end | Playwright (mobile viewport plus desktop) | Sign-in with a code read from Mailpit (the fake `IdentityProvider` sends codes there locally); book; conflict; cancel; admin invites, bulk-invites and deactivates; officer uploads and a member downloads; directory |
 | Accessibility | `@axe-core/playwright` on every screen | Zero serious or critical violations. A manual VoiceOver pass for each phase. |
 | Visual tokens | A small test that loads the token CSS and asserts the Appendix A contrast pairs | Prevents a later token tweak from breaking AA |
 | Load (once) | k6 or Locust, run locally against staging | 50 simulated members opening the schedule at the same moment stays within the reserved-concurrency limit. Cold-start latency recorded. |
@@ -1368,7 +1527,9 @@ marked *.
 | CloudFront | $0 (within the always-free tier) |
 | S3: frontend, documents, backups (< 2 GB) | ≈ $0.05 |
 | ECR (lifecycle policy keeps the last 5 images) | ≈ $0.05–0.10* |
-| SES (~300 emails) | ≈ $0.03 |
+| SES (~300 booking emails plus Cognito sign-in codes) | ≈ $0.05 |
+| Cognito (Essentials, ~50 monthly active users) | $0, within the free tier of 10,000 MAU, which doesn't expire |
+| Lambda (Cognito pre sign-up trigger) | $0 |
 | EventBridge Scheduler (~800 invocations) | $0 |
 | SSM Parameter Store, standard | $0 |
 | CloudWatch Logs (< 1 GB, 14 days) | $0 |
@@ -1390,15 +1551,20 @@ The items are ordered by impact. Each one says **which policies or goals
 conflict**, **what this spec does about it**, and **what is left for Bob to
 decide**.
 
-### C-1. Portability vs. the AWS-only services in the proposed stack — *partly resolved*
+### C-1. Portability vs. the AWS-only services in the stack — *partly resolved; Cognito accepted by Bob*
 
 - **Conflict:** The intent requires portability ("can't be tied to services
   only one provider offers"). `proposed-stack.md` uses Cognito, SES,
   EventBridge Scheduler, SSM and S3/CloudFront, all of which are AWS-only.
-  Cognito is the worst case: its password hashes can't be exported, so
-  migrating would force every member to reset.
+  Cognito is the hardest to move away from.
 - **Resolution in this spec:**
-  - **Cognito is replaced** by in-app passwordless sign-in (D-2).
+  - **Cognito is kept, by Bob's decision (D-2, 2026-11-21)**, and its
+    lock-in is kept small:
+    - **No passwords**, so there are no un-exportable hashes. Moving means
+      exporting users (email and attributes), importing them into the new
+      provider, and members signing in again by code or Google.
+    - Roles and member data stay in Postgres.
+    - All calls go through the `IdentityProvider` interface (NFR-P-3).
   - SES is reached **through SMTP**, so switching provider is a
     configuration change.
   - S3 is reached through the S3 API, which GCS's interoperability mode and
@@ -1409,13 +1575,11 @@ decide**.
   - What remains AWS-specific is **infrastructure code only**: Terraform
     modules, the CloudFront config and the Lambda handler shim.
 - **Remaining cost:**
-  - Rolling our own authentication adds security-sensitive code for one
-    maintainer to own. That is mitigated by having no passwords, the ASVS L2
-    controls in §14, and dedicated tests.
-  - Sign-in now depends on email delivery (C-2).
-- **Bob decides:** whether to accept in-app auth over Cognito. If Bob prefers
-  Cognito, the portability constraint must be relaxed in writing, and the
-  "everyone resets their password" migration cost accepted.
+  - Cognito is a hard AWS dependency. Moving off it means a new identity
+    provider, the user export and import, and re-linking Google identities.
+    Bob accepts this.
+  - Email-code sign-in depends on SES delivery (C-2). Google sign-in
+    doesn't, which gives members a second way in if email is slow.
 - **Planned Google Cloud rewrite (D-13).** These are the findings from the
   2026-11-21 evaluation, kept for when Bob does the rewrite. Sources are in
   Appendix B.
@@ -1427,9 +1591,10 @@ decide**.
   | S3 + CloudFront, Function URL + origin-verify header | Firebase Hosting with a `/api/**` rewrite to Cloud Run | **Watch out:** Firebase forwards only a cookie named `__session`, so set the cookie name to that and lose the `__Host-` prefix. It can't add an origin-verify header, so the `run.app` URL is publicly reachable and the app must set its own security headers. The trustworthy client IP header must be verified. Add `Cache-Control: no-store` on every API response. Cloud Run's own domain mapping is in Preview and a load balancer costs about $18 a month, so Firebase is the only option within the cap. |
   | S3 presigned URLs and POST | GCS V4 signed URLs and POST policies (signed with IAM `signBlob`) | New `BlobStore` implementation |
   | SSM Parameter Store → environment | Secret Manager mounted as environment variables | 6 free active versions; destroy old versions after rotation |
-  | SES over SMTP | An outside SMTP provider, or keep SES | Google Cloud has no built-in transactional email. Avoid free plans that add the provider's branding (C-6). |
+  | SES over SMTP | An outside SMTP provider, or keep SES | Google Cloud has no built-in transactional email. |
   | CloudWatch, Sentry, uptime checks | Cloud Logging, Error Reporting, Cloud Monitoring uptime checks | Can drop Sentry. Alert conditions have cost $0.10 a month each since May 2026. |
   | GitHub OIDC → IAM role | Workload Identity Federation | CI config |
+  | Cognito (email code + Google) | Identity Platform or Firebase Authentication | New `IdentityProvider` implementation. Import users by email. Google sign-in carries over directly. Email sign-in may become an email link rather than a code, depending on what the new provider supports. No passwords to migrate. |
   | Neon (AWS region) | Neon (unchanged) | Neon is AWS-only, so from Google Cloud the database is cross-cloud. Put Cloud Run in the region nearest the Neon region; expect about 10–20 ms per query round trip. Cloud SQL has no free tier. |
 
 ### C-2. "Free hosting" and "reliability matters more than features" vs. new single points of failure — *mitigated, not eliminated*
@@ -1550,18 +1715,6 @@ decide**.
   3:1. `wx-mvfr` is changed to #4F67DB, which measures 3.20:1 at its lowest.
   Its indigo hue sets it apart from the sky-blue accent (Appendix A).
 
-### C-6. "No third-party brand icons" vs. calendar and Google-sign-in conventions
-
-- **Conflict:** The intent asks for "add to Google Calendar or Outlook".
-  `design.md` bans third-party brand icons and imitating other products.
-  Google's sign-in button guidelines require Google's logo.
-- **Spec:**
-  - Calendar actions are **plain text links** plus a standard `.ics` file,
-    with no logos.
-  - Google sign-in isn't used (D-2).
-  - Naming the providers in text is allowed, per the intent ("naming other
-    products is fine").
-
 ### C-7. Calendar entries added through the links can't be updated
 
 - **Conflict:** The intent wants calendars to stay in step with bookings
@@ -1576,27 +1729,52 @@ decide**.
   - An iCal subscription feed would solve this fully, but it is deferred
     because it needs an unauthenticated secret URL (§13).
 
-### C-8. FullCalendar Premium licensing vs. the cost cap and the open-source plan
+### C-8. FullCalendar Premium licensing — *an option, because the club is a legal non-profit*
 
-- **Conflict:** `design.md`'s per-aircraft horizontal timeline matches
+- **Background:** `design.md`'s per-aircraft horizontal timeline matches
   FullCalendar's **resource timeline**, which is a *Premium* plugin. Premium
   is licensed in one of three ways:
   - **commercial**, from about $480
-  - **Creative Commons NonCommercial-NoDerivatives**, which the vendor
-    limits to registered non-profits, and which bans modifying the source
+  - **Creative Commons NonCommercial-NoDerivatives (CC BY-NC-ND)**, free for
+    registered non-profit organizations
   - **GPLv3**, or **AGPLv3** from v7, which forces that license on the whole
     project
+- **Update (Bob, 2026-11-21):** the club is a legal non-profit, so the
+  **CC BY-NC-ND license is available** at no cost. FullCalendar Premium is
+  therefore an option. The conditions are:
+  - **Eligibility:** FullCalendar's terms cover "registered non-profit
+    organizations" and exclude governments and universities. Before relying
+    on the license, Bob should confirm with FullCalendar
+    (sales@fullcalendar.io) that the club's status qualifies.
+  - **No modifications:** the NoDerivatives term means FullCalendar's source
+    must not be changed. Configuring it, theming it with CSS, and writing
+    custom content renderers are fine. Forking or patching it is not.
+  - **License key:** set `schedulerLicenseKey` to the CC key value shown on
+    FullCalendar's current license page.
+  - **Attribution:** credit FullCalendar in the app's About or credits page
+    and in the repository's third-party notices.
+  - **Open-sourcing later:** the license covers this club's non-commercial
+    use. If the code is published for other clubs, FullCalendar stays an
+    npm dependency and must not be copied into the repo. The README must say
+    that each deployment needs its own FullCalendar license: non-profit CC,
+    commercial, or GPL/AGPL. Alternatively, keep the custom strip as a
+    build-time option for clubs that can't use Premium.
+  - **Technical checks:** FullCalendar's runtime style injection and the
+    CSP (SEC-W-1); keyboard and screen-reader behavior of the resource
+    timeline; themeing it to `design.md` tokens with CSS variables; and
+    bundle size. The list view stays the accessible alternative either way
+    (UX-A-5).
+- **Spec:**
+  - **Option A, recommended if eligibility is confirmed:** FullCalendar
+    Premium `resourceTimeline` for the Schedule day view, plus FullCalendar
+    Standard (MIT) for any week or month view. This saves building and
+    maintaining a custom timeline.
+  - **Option B:** a custom timeline strip, a few hundred lines of
+    TypeScript. Use it if eligibility isn't confirmed or the technical
+    checks fail.
 
-  Each option conflicts with something: the $5 cap, the club's legal status
-  and the need to modify the code, or Bob's freedom to choose a license if
-  the project is open-sourced.
-- **Spec:** no FullCalendar Premium. Build a **custom timeline strip**. With
-  two aircraft and one day per view, it is a few hundred lines of
-  TypeScript. It also fits `design.md`'s visual language better than
-  re-skinning a library.
-- **Not decided here:** an engineer must decide whether to use MIT-licensed
-  FullCalendar Standard (day, week and month grids) for an optional week
-  view, and needs to read the licensing first.
+  Decide in Phase 0 with a one-day spike that renders the two-aircraft day
+  view with real tokens.
 
 ### C-9. Smaller interpretation calls (for confirmation)
 
@@ -1613,6 +1791,9 @@ decide**.
   dark-mode-first (§21).
 - **D-13, cloud order.** The site deploys to AWS first, and a Google Cloud
   rewrite of the provider-specific parts comes later (Bob, 2026-11-21).
+- **Google marks.** "Continue with Google" uses Google's own button design,
+  as Google's guidelines require. `docs/design.md` now allows provider marks
+  where the provider's guidelines require them (§21 item 10, UX-G-9).
 
 ### C-10. Contradiction within the intent: the portfolio goal includes aviation weather, but weather is out of scope
 
@@ -1637,11 +1818,11 @@ breaks the cost cap or reduces reliability.
 
 | Portfolio area (from the intent) | Where it is demonstrated |
 |---|---|
-| Multiple layers: frontend, API, database, infrastructure | §9: Next.js frontend, FastAPI, PostgreSQL, Terraform |
+| Multiple layers: frontend, API, database, infrastructure | §9: Vite + React + TanStack frontend, FastAPI, PostgreSQL, Terraform |
 | Designing and building APIs | §11: versioned REST, OpenAPI 3.1, RFC 9457 errors, drift check |
 | Delivering working software real users rely on | §3 phasing, §16.5 cutover, §22 acceptance criteria |
 | Relational databases | §10: exclusion constraints, `tstzrange`, roles, expand/contract migrations |
-| Integrations with outside services | §13: SMTP/SES, `.ics`, calendar links; weather deferred (C-10) |
+| Integrations with outside services | §13: SMTP/SES, `.ics`, calendar links; Cognito with Google federation (§14); weather deferred (C-10) |
 | Containers | §9.3: one image serving HTTP and jobs; Docker Compose locally |
 | Cloud platforms | §9, §17: AWS with a documented path to GCP (C-1) |
 | CI/CD | §17.3: GitHub Actions, OIDC, approval gate, automatic rollback |
@@ -1685,14 +1866,22 @@ them on 2026-11-21, and they have been applied to `docs/design.md`.**
 9. **WCAG version:** "WCAG AA" becomes "WCAG 2.2 AA". A 3:1 rule for
    interactive boundaries and meaningful non-text marks is added.
 
+10. **Provider marks** (accepted and applied later on 2026-11-21): the
+    Icons rule changes from "No third-party brand icons or illustrations" to
+    "No third-party illustrations. Third-party brand marks are allowed where
+    a provider's guidelines require them, such as Google's sign-in button."
+    This brings `design.md` in line with Bob's v0.3 decision to allow Google
+    sign-in (D-2).
+
 ---
 
 ## 22. Acceptance criteria by phase
 
 **Phase 0 (Trial) is done when:**
 
-- A trial member who has been invited can sign in on a phone using the
-  emailed code or link, and stays signed in for 30 days.
+- A trial member who has been invited can sign in on a phone with an
+  emailed code or with Google, and stays signed in for 30 days. A Google
+  account that isn't a member is refused.
 - The member sees both aircraft for any day, books an open slot, and sees it
   on Home as Next flight.
 - Two members trying to book overlapping times on the same aircraft at the
@@ -1805,6 +1994,23 @@ because vendors change their terms.
   - Secret Manager gives 6 free active versions, and Cloud Run has an
     always-free allowance, both counted per billing account.
     [Google Cloud free features](https://docs.cloud.google.com/free)
+- **Amazon Cognito:**
+  - Its free tier is 10,000 monthly active users for the Lite and Essentials
+    plans. It doesn't expire and covers social sign-in such as Google.
+  - Passwordless email OTP needs the Essentials or Plus plan, through the
+    `USER_AUTH` flow.
+  - The default email sender has a daily limit. Set `DEVELOPER` to send
+    through your own SES instead.
+
+  Sources:
+  [Cognito pricing](https://aws.amazon.com/cognito/pricing/) ·
+  [Feature plans](https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-sign-in-feature-plans.html) ·
+  [User pool email settings](https://docs.aws.amazon.com/cognito/latest/developerguide/user-pool-email.html)
+- **FullCalendar non-profit license:** registered non-profits can use
+  Premium with a free non-commercial CC BY-NC-ND license. It permits no
+  source modifications and excludes governments and universities.
+  [FullCalendar license](https://fullcalendar.io/license) ·
+  [schedulerLicenseKey](https://fullcalendar.io/docs/schedulerLicenseKey)
 - **FullCalendar Premium** (the resource timeline) is licensed in one of
   three ways: commercial (from about $480), CC BY-NC-ND (restricted to
   non-profits, no modifications), or GPLv3, which becomes AGPLv3 from v7.
@@ -1821,7 +2027,13 @@ because vendors change their terms.
   - AWS always-free allowances for Lambda, CloudFront and EventBridge
     Scheduler
   - Neon's minimum compute size of 0.25 CU on Free
-  - Google's sign-in branding requirements
+  - Google's sign-in branding guidelines for the "Continue with Google"
+    button
+  - Cognito email OTP details: code length, expiry, attempt limit, and the
+    default sender's daily limit
+  - Cognito pre sign-up trigger behavior for federated users
+    (`PreSignUp_ExternalProvider`)
+  - FullCalendar v6 runtime style injection under a strict CSP
   - **New AWS accounts' Lambda concurrency quota.** It can be as low as 10,
     which would make SEC-API-3's reserved concurrency of 10 impossible.
     Request a quota increase, or lower the reservation.
