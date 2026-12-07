@@ -47,7 +47,7 @@ All paths are new unless noted.
 
 **`.github/workflows/`**
 - `ci.yml`: jobs `api` (Postgres 17 service container; `ruff check`, `ruff format --check`, `mypy`, `pytest`) and `frontend` (`npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`). Triggers on pull_request and push to `main`. Least-privilege `permissions: contents: read`; third-party actions pinned to commit SHAs.
-- `secret-scan.yml`: checkout with `fetch-depth: 0`; download the gitleaks 8.30.1 release binary (not the gitleaks-action), verify its checksum, run `gitleaks detect --source . --redact --verbose`. The pinned version is a workflow `env` value.
+- `secret-scan.yml`: checkout with `fetch-depth: 0`; download the gitleaks 8.30.1 release binary (not the gitleaks-action), verify its checksum, run `gitleaks git --redact --verbose` (8.30.1 replaced `detect` with `git` and `dir`; `git` scans full history). The pinned version is a workflow `env` value.
 
 ## Order of work
 
@@ -84,7 +84,7 @@ Each item is a command I run and report the output of.
 2. `cd api && alembic upgrade head` against compose Postgres exits 0 with no revisions. `psql \dt` shows only `alembic_version` or nothing, i.e. no application tables.
 3. `docker compose up --build -d`, then `curl -fsS localhost:8000/api/healthz` and `curl -fsS localhost:8000/api/readyz` succeed and both services show healthy in `docker compose ps`. `docker compose down -v` leaves nothing behind.
 4. `cd frontend && npm ci && npm run lint && npm run typecheck && npm test && npm run build` all pass. `npm run dev` serves the placeholder route, with the dark theme and Inter visible.
-5. `gitleaks detect --source . --redact` locally exits 0 on full history. As a negative check, a throwaway branch with a fake key committed makes the CI job fail, and the log shows the secret redacted. Then that branch is deleted.
+5. `gitleaks git --redact` locally exits 0 on full history. As a negative check, a throwaway branch with a fake key committed makes the CI job fail, and the log shows the secret redacted. Then that branch is deleted.
 6. The PR shows `api`, `frontend` and secret-scan checks all green on GitHub Actions.
 7. `git status` shows no `.env`, `node_modules` or `dist` tracked, and `claude` loads `CLAUDE.md` with both imports resolving (`@AGENTS.md`, `@docs/design.md`).
 8. `grep -rn` over the diff confirms no files outside the listed scope: no tables, Cognito, Terraform or FullCalendar.
