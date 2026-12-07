@@ -61,7 +61,7 @@ Flying club aircraft booking site. Read `intent/` for why, `specs/` for what,
 
 Run from the repo root unless noted.
 
-- API checks: `cd api && uv sync --frozen && uv run ruff check . && uv run ruff format --check . && uv run mypy app && uv run pytest`
+- API checks (needs `TEST_DATABASE_URL`, e.g. the compose db via `docker compose up -d db`): `cd api && uv sync --frozen && uv run ruff check . && uv run ruff format --check . && uv run mypy app && uv run pytest`
 - Frontend checks: `cd frontend && npm ci && npm run lint && npm run typecheck && npm test && npm run build`
 - Local stack: `cp .env.example .env && docker compose up --build`
 - Secret scan: `gitleaks detect --source . --redact`
