@@ -4,8 +4,8 @@
 |---|---|
 | **Status** | Draft v0.3, ready for engineering review |
 | **Date** | 2026-11-21 |
-| **Product owner** | Bob McCarter (has all decision rights; see `intent/intent.md`) |
-| **Inputs** | `intent/intent.md`, `docs/design.md`, `docs/proposed-stack.md` |
+| **Product owner** | Bob McCarter (has all decision rights; see `intent/0001-aircraft-booking-mvp.md`) |
+| **Inputs** | `intent/0001-aircraft-booking-mvp.md`, `docs/design.md`, `docs/proposed-stack.md` |
 | **Audience** | The engineer(s) building the site; Bob, as the person who approves it |
 
 **Changes in v0.2 (2026-11-21):**
@@ -256,7 +256,7 @@ in the order they block work.
 | **D-10** | Does switching the whole club need a vote? | This is outside the spec's authority. It is for the officers and the club's charter. The spec only provides a **cutover checklist** (§16.5). | Bob has decision rights over the project, not over club governance. |
 | **D-11** | What happens to removed members' data? | Deactivate immediately: revoke all sessions and remove them from the directory. Their future bookings are cancelled and they are notified. After **90 days**, clear their phone number and replace their email with a unique placeholder (`removed+<member-uuid>@invalid`, which satisfies the `UNIQUE` constraint). Their name stays on past bookings for the club's records. | Limits how long personal data is kept (§15). |
 | **D-12** | Booking time steps | The UI offers **15-minute steps**. The API accepts any whole minute. Bookings can't **end** in the past. | Not a booking rule, just a sensible input default and data validation. Flagged so Bob can confirm it doesn't count as a "limit". |
-| **D-13** | Which cloud first? *(Bob's decision, 2026-11-21)* | **Deploy to AWS first.** Later, Bob will rewrite the provider-specific parts to run on Google Cloud. | **Decided by Bob on 2026-11-21.** A Google Cloud-first design was evaluated the same day and set aside. This matches the intent ("AWS first… may move to Google Cloud later"), so `intent.md` needs no change. Because a rewrite is planned, the portability seams in §7.3 are firm requirements, not just good practice. C-1 lists the prep work and what the Google Cloud rewrite will involve. |
+| **D-13** | Which cloud first? *(Bob's decision, 2026-11-21)* | **Deploy to AWS first.** Later, Bob will rewrite the provider-specific parts to run on Google Cloud. | **Decided by Bob on 2026-11-21.** A Google Cloud-first design was evaluated the same day and set aside. This matches the intent ("AWS first… may move to Google Cloud later"), so `intent/0001-aircraft-booking-mvp.md` needs no change. Because a rewrite is planned, the portability seams in §7.3 are firm requirements, not just good practice. C-1 lists the prep work and what the Google Cloud rewrite will involve. |
 
 ---
 
