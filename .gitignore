@@ -230,3 +230,6 @@ frontend/dist/
 # Local env files (the example file is committed)
 .env.*
 !.env.example
+
+# The Python template above ignores lib/; the frontend source tree needs it.
+!frontend/src/lib/

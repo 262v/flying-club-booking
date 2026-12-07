@@ -44,12 +44,17 @@ Flying club aircraft booking site. Read `intent/` for why, `specs/` for what,
 
 ## Frontend (`frontend/`)
 
-- TypeScript strict mode. `eslint`, `tsc --noEmit` and `vitest run` must pass.
+- TypeScript 7, strict mode. `npm run lint` (oxlint), `npm run typecheck`
+  (`tsc -b`; the root tsconfig is solution-style, so `tsc --noEmit` checks
+  nothing) and `npm test` (vitest) must pass.
 - Tailwind v4, configured CSS-first. Design tokens from `docs/design.md` are
   CSS variables. Use the tokens; do not add one-off colors, sizes or styles.
   To add or change a token, propose it in `docs/design.md` first.
 - shadcn/ui components must be re-themed with the tokens. Never ship the
-  library's default look.
+  library's default look. The shadcn semantic color variables (`primary`,
+  `accent`, ...) are not used: components use the design tokens directly,
+  because shadcn's `accent` means something different from ours. After
+  `shadcn add`, rewrite the component's classes to the tokens.
 - Routing is TanStack Router (file-based). Server state is TanStack Query.
 
 ## Commands
@@ -57,7 +62,7 @@ Flying club aircraft booking site. Read `intent/` for why, `specs/` for what,
 Run from the repo root unless noted.
 
 - API checks: `cd api && uv sync --frozen && uv run ruff check . && uv run ruff format --check . && uv run mypy app && uv run pytest`
-- Frontend checks: `cd frontend && npm ci && npm run lint && npx tsc --noEmit && npm test && npm run build`
+- Frontend checks: `cd frontend && npm ci && npm run lint && npm run typecheck && npm test && npm run build`
 - Local stack: `cp .env.example .env && docker compose up --build`
 - Secret scan: `gitleaks detect --source . --redact`
 

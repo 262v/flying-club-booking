@@ -35,7 +35,7 @@ All paths are new unless noted.
 - `uv.lock` (committed). `app/db.py` sets the `MetaData` naming convention. The Dockerfile and CI install with `uv sync --frozen`.
 
 **`frontend/`**
-- Vite + React + TypeScript (strict): `package.json`, lockfile, `tsconfig*.json`, `vite.config.ts` (dev proxy `/api` to the API, Vitest config), `index.html`, `eslint.config.js`.
+- Vite + React + TypeScript (strict): `package.json`, lockfile, `tsconfig*.json`, `vite.config.ts` (dev proxy `/api` to the API, Vitest config), `index.html`, `.oxlintrc.json`. Lint is oxlint and the typecheck is `tsc -b` (TypeScript 7), not eslint and `tsc --noEmit`: the Vite template ships TypeScript 7, which typescript-eslint does not support yet. Decided with the owner during implementation.
 - Tailwind v4 (pinned), configured CSS-first: the `docs/design.md` color, radius and type tokens are CSS variables exposed through `@theme`, plus self-hosted Inter (UX-G-4). This is needed now because the shadcn default look is not allowed (UX-G-10).
 - shadcn/ui initialized (`components.json`, `src/lib/utils.ts`) with one component (Button), re-themed to the tokens.
 - `src/main.tsx`, `src/routes/__root.tsx`, `src/routes/index.tsx` (the one placeholder route), generated `routeTree.gen.ts`, TanStack Router (file-based) and a `QueryClientProvider` in the root.
@@ -46,7 +46,7 @@ All paths are new unless noted.
 - `specs/0001-aircraft-booking-mvp.md`: replace `intent/intent.md` with `intent/0001-aircraft-booking-mvp.md` at lines 7 and 8, and `intent.md` at line 259 (D-13). No requirement text changes, and no version bump.
 
 **`.github/workflows/`**
-- `ci.yml`: jobs `api` (Postgres 17 service container; `ruff check`, `ruff format --check`, `mypy`, `pytest`) and `frontend` (`npm ci`, `eslint`, `tsc --noEmit`, `vitest run`, `vite build`). Triggers on pull_request and push to `main`. Least-privilege `permissions: contents: read`; third-party actions pinned to commit SHAs.
+- `ci.yml`: jobs `api` (Postgres 17 service container; `ruff check`, `ruff format --check`, `mypy`, `pytest`) and `frontend` (`npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`). Triggers on pull_request and push to `main`. Least-privilege `permissions: contents: read`; third-party actions pinned to commit SHAs.
 - `secret-scan.yml`: checkout with `fetch-depth: 0`; download the gitleaks 8.30.1 release binary (not the gitleaks-action), verify its checksum, run `gitleaks detect --source . --redact --verbose`. The pinned version is a workflow `env` value.
 
 ## Order of work
@@ -83,7 +83,7 @@ Each item is a command I run and report the output of.
 1. `cd api && uv sync --frozen && uv run pytest` passes (`/api/healthz` returns 200 and `{"status":"ok"}` without a DB; `/api/readyz` returns 200 with the DB and 503 without). `ruff check`, `ruff format --check` and `mypy app` are clean.
 2. `cd api && alembic upgrade head` against compose Postgres exits 0 with no revisions. `psql \dt` shows only `alembic_version` or nothing, i.e. no application tables.
 3. `docker compose up --build -d`, then `curl -fsS localhost:8000/api/healthz` and `curl -fsS localhost:8000/api/readyz` succeed and both services show healthy in `docker compose ps`. `docker compose down -v` leaves nothing behind.
-4. `cd frontend && npm ci && npm run lint && npx tsc --noEmit && npm test && npm run build` all pass. `npm run dev` serves the placeholder route, with the dark theme and Inter visible.
+4. `cd frontend && npm ci && npm run lint && npm run typecheck && npm test && npm run build` all pass. `npm run dev` serves the placeholder route, with the dark theme and Inter visible.
 5. `gitleaks detect --source . --redact` locally exits 0 on full history. As a negative check, a throwaway branch with a fake key committed makes the CI job fail, and the log shows the secret redacted. Then that branch is deleted.
 6. The PR shows `api`, `frontend` and secret-scan checks all green on GitHub Actions.
 7. `git status` shows no `.env`, `node_modules` or `dist` tracked, and `claude` loads `CLAUDE.md` with both imports resolving (`@AGENTS.md`, `@docs/design.md`).
