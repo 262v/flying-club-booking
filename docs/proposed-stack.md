@@ -1,13 +1,13 @@
 # Proposed tech stack
 
 This is a starting proposal for Stage 2: Design, not a final decision. It
-has to meet the constraints in `intent/intent.md`: Python, containers, AWS
+has to meet the constraints in `intent/0001-aircraft-booking-mvp.md`: Python, containers, AWS
 first with a possible move to Google Cloud later, and hosting at no more
 than $5 a month.
 
 | Layer | Choice | Why it's low cost |
 |---|---|---|
-| Frontend | Next.js + TypeScript, Tailwind, shadcn/ui, FullCalendar, built as a static export and served from S3 + CloudFront | No servers; CloudFront's free allowance covers far more traffic than a club will generate |
+| Frontend | Vite + React + TypeScript, TanStack Router and TanStack Query, Tailwind, shadcn/ui, FullCalendar, built as a static SPA and served from S3 + CloudFront | No servers; CloudFront's free allowance covers far more traffic than a club will generate |
 | API | FastAPI (Python) on Lambda as a container image using the Lambda Web Adapter, behind a Lambda Function URL or API Gateway HTTP API | Pay per request, and the monthly Lambda free allowance covers club usage |
 | Database | PostgreSQL on Neon's free tier (runs in AWS regions), with SQLAlchemy and Alembic migrations | Free tier scales to zero; avoids paying for RDS around the clock |
 | Auth | Amazon Cognito with groups for member, instructor, and admin | Free for a club-sized number of monthly users |

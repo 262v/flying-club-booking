@@ -1,0 +1,75 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/inter";
+
+/*
+ * Design tokens from docs/design.md. Tailwind emits every --color-* below as
+ * a CSS variable on :root (`static` keeps unused ones too), so tests and
+ * components can read them directly.
+ * To add or change a token, propose it in docs/design.md first.
+ * The default Tailwind palette is removed so only these colors exist.
+ */
+@theme static {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  --color-bg: #0b0f14;
+  --color-surface: #141a22;
+  --color-surface-raised: #1c2430;
+  --color-border-subtle: #243041; /* decorative dividers only */
+  --color-text: #f2f5f8;
+  --color-text-muted: #8a97a8;
+  --color-accent: #3b9eff;
+  --color-accent-hover: #6bb6ff;
+  --color-success: #2ecc71;
+  --color-warning: #f5a623;
+  --color-danger: #ff5a5f;
+
+  /* Weather (flight category) tokens: reserved for weather only. */
+  --color-wx-vfr: #2ecc71;
+  --color-wx-mvfr: #4f67db;
+  --color-wx-ifr: #ff3b30;
+  --color-wx-lifr: #d63af9;
+
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --text-display: 40px;
+  --text-title: 24px;
+  --text-heading: 18px;
+  --text-body: 16px;
+  --text-label: 13px;
+
+  --radius-card: 12px;
+  --radius-sheet: 20px;
+
+  /* 150-200 ms ease-out, no bounce. */
+  --default-transition-duration: 150ms;
+  --default-transition-timing-function: ease-out;
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  html {
+    @apply bg-bg font-sans text-body text-text antialiased;
+  }
+
+  /* Visible accent focus ring on every interactive element (min 2 px). */
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+    }
+  }
+}
